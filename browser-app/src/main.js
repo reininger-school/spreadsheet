@@ -13,6 +13,12 @@ let dragged = false;
 const app = document.querySelector('#app');
 const colName = n => { let s=''; for(n++;n;n=Math.floor((n-1)/26)) s=String.fromCharCode(65+(n-1)%26)+s; return s; };
 const cellName = (r,c)=>colName(c)+(r+1);
+function selectionClasses(r,c){
+ const key=`${r},${c}`;if(!selectedCells.has(key))return '';
+ if(selectedCells.size===1)return 'selected range-selected';
+ const has=(row,column)=>selectedCells.has(`${row},${column}`);
+ return `range-selected ${!has(r-1,c)?'range-top ':''}${!has(r+1,c)?'range-bottom ':''}${!has(r,c-1)?'range-left ':''}${!has(r,c+1)?'range-right':''}`;
+}
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function request(path, options={}) {
   const response=await fetch(API+path,options);
@@ -23,11 +29,11 @@ async function refresh(){sheet=await (await request('/sheet')).json();render();i
 async function setText(text){await request(`/cell/${selected[0]}/${selected[1]}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});await refresh();}
 function render(){
  const current=sheet.cells[selected[0]]?.[selected[1]]||{text:'',value:'',color:'#ffffff'};
- app.innerHTML=`<header><div class="brand"><span class="logo">▦</span><div><strong>Spreadsheet</strong><small>C# spreadsheet engine</small></div></div><nav><button id="undo" ${sheet.canUndo?'':'disabled'}>↶ Undo</button><button id="redo" ${sheet.canRedo?'':'disabled'}>↷ Redo</button><label class="color-label">Cell color <input id="color" type="color" value="${current.color}"></label><button id="open">Open</button><button class="primary" id="save">Save</button><input hidden type="file" id="file" accept=".srr_xml,.xml"></nav></header><section class="formula"><div class="name">${cellName(...selected)}</div><span class="fx">fx</span><input id="formula" value="${esc(current.text)}" placeholder="Enter a value or formula, e.g. =A1+B1"><span class="result">${esc(current.value)}</span></section><main><table><thead><tr><th class="corner"></th>${Array.from({length:sheet.columns},(_,c)=>`<th>${colName(c)}</th>`).join('')}</tr></thead><tbody>${sheet.cells.map((row,r)=>`<tr><th>${r+1}</th>${row.map((cell,c)=>`<td><button class="cell ${selected[0]===r&&selected[1]===c?'selected':''} ${selectedCells.has(`${r},${c}`)?'range-selected':''}" data-r="${r}" data-c="${c}" style="background:${cell.color}">${esc(cell.value)}</button></td>`).join('')}</tr>`).join('')}</tbody></table></main><footer><span id="status">Prototype only. No functionality, availability, or data-retention guarantees; do not use for critical or sensitive data.</span><span>${sheet.rows} rows × ${sheet.columns} columns</span></footer>`;
+ app.innerHTML=`<header><div class="brand"><span class="logo">▦</span><div><strong>Spreadsheet</strong><small>C# spreadsheet engine</small></div></div><nav><button id="undo" ${sheet.canUndo?'':'disabled'}>↶ Undo</button><button id="redo" ${sheet.canRedo?'':'disabled'}>↷ Redo</button><label class="color-label">Cell color <input id="color" type="color" value="${current.color}"></label><button id="open">Open</button><button class="primary" id="save">Save</button><input hidden type="file" id="file" accept=".srr_xml,.xml"></nav></header><section class="formula"><div class="name">${cellName(...selected)}</div><span class="fx">fx</span><input id="formula" value="${esc(current.text)}" placeholder="Enter a value or formula, e.g. =A1+B1"><span class="result">${esc(current.value)}</span></section><main><table><thead><tr><th class="corner"></th>${Array.from({length:sheet.columns},(_,c)=>`<th>${colName(c)}</th>`).join('')}</tr></thead><tbody>${sheet.cells.map((row,r)=>`<tr><th>${r+1}</th>${row.map((cell,c)=>`<td><button class="cell ${selectionClasses(r,c)}" data-r="${r}" data-c="${c}" style="background:${cell.color}">${esc(cell.value)}</button></td>`).join('')}</tr>`).join('')}</tbody></table></main><footer><span id="status">Prototype only. No functionality, availability, or data-retention guarantees; do not use for critical or sensitive data.</span><span>${sheet.rows} rows × ${sheet.columns} columns</span></footer>`;
  document.querySelectorAll('.cell').forEach(b=>{
   const pos=[+b.dataset.r,+b.dataset.c];
   b.onmousedown=()=>{dragging=true;dragged=false;dragOrigin=pos};
-  b.onmouseenter=()=>{if(!dragging||!dragOrigin)return;const [r0,c0]=dragOrigin,[r1,c1]=pos;dragged ||= r0!==r1||c0!==c1;selectedCells=new Set();for(let r=Math.min(r0,r1);r<=Math.max(r0,r1);r++)for(let c=Math.min(c0,c1);c<=Math.max(c0,c1);c++)selectedCells.add(`${r},${c}`);document.querySelectorAll('.cell').forEach(cell=>cell.classList.toggle('range-selected',selectedCells.has(`${cell.dataset.r},${cell.dataset.c}`)))};
+  b.onmouseenter=()=>{if(!dragging||!dragOrigin)return;const [r0,c0]=dragOrigin,[r1,c1]=pos;dragged ||= r0!==r1||c0!==c1;selectedCells=new Set();for(let r=Math.min(r0,r1);r<=Math.max(r0,r1);r++)for(let c=Math.min(c0,c1);c<=Math.max(c0,c1);c++)selectedCells.add(`${r},${c}`);document.querySelectorAll('.cell').forEach(cell=>{const r=+cell.dataset.r,c=+cell.dataset.c;cell.className=`cell ${selectionClasses(r,c)}`})};
   b.onclick=()=>{selected=pos;if(!dragged)selectedCells=new Set([`${pos[0]},${pos[1]}`]);render();document.querySelector('#formula').focus()};
  });
  document.onmouseup=()=>{dragging=false};
