@@ -15,7 +15,7 @@ async function request(path, options={}) {
   if(!response.ok) throw new Error(`Spreadsheet service returned ${response.status}`);
   return response;
 }
-async function refresh(){sheet=await (await request('/sheet')).json();render();}
+async function refresh(){sheet=await (await request('/sheet')).json();render();if(!document.activeElement||document.activeElement===document.body)document.querySelector('#formula')?.focus();}
 async function setText(text){await request(`/cell/${selected[0]}/${selected[1]}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});await refresh();}
 function render(){
  const current=sheet.cells[selected[0]]?.[selected[1]]||{text:'',value:'',color:'#ffffff'};
