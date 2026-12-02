@@ -1,0 +1,30 @@
+import './style.css';
+
+const API = 'http://localhost:5174/api';
+let sheet = { rows: 50, columns: 26, cells: [] };
+let selected = [0, 0];
+const app = document.querySelector('#app');
+const colName = n => { let s=''; for(n++;n;n=Math.floor((n-1)/26)) s=String.fromCharCode(65+(n-1)%26)+s; return s; };
+const cellName = (r,c)=>colName(c)+(r+1);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function request(path, options={}) {
+  const response=await fetch(API+path,options);
+  if(!response.ok) throw new Error(`Spreadsheet service returned ${response.status}`);
+  return response;
+}
+async function refresh(){sheet=await (await request('/sheet')).json();render();}
+async function setText(text){await request(`/cell/${selected[0]}/${selected[1]}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});await refresh();}
+function render(){
+ const current=sheet.cells[selected[0]]?.[selected[1]]||{text:'',value:'',color:'#ffffff'};
+ app.innerHTML=`<header><div class="brand"><span class="logo">▦</span><div><strong>Spreadsheet</strong><small>C# spreadsheet engine</small></div></div><nav><button id="undo" ${sheet.canUndo?'':'disabled'}>↶ Undo</button><button id="redo" ${sheet.canRedo?'':'disabled'}>↷ Redo</button><label class="color-label">Cell color <input id="color" type="color" value="${current.color}"></label><button id="open">Open</button><button class="primary" id="save">Save</button><input hidden type="file" id="file" accept=".srr_xml,.xml"></nav></header><section class="formula"><div class="name">${cellName(...selected)}</div><span class="fx">fx</span><input id="formula" value="${esc(current.text)}" placeholder="Enter a value or formula, e.g. =A1+B1"><span class="result">${esc(current.value)}</span></section><main><table><thead><tr><th class="corner"></th>${Array.from({length:sheet.columns},(_,c)=>`<th>${colName(c)}</th>`).join('')}</tr></thead><tbody>${sheet.cells.map((row,r)=>`<tr><th>${r+1}</th>${row.map((cell,c)=>`<td><button class="cell ${selected[0]===r&&selected[1]===c?'selected':''}" data-r="${r}" data-c="${c}" style="background:${cell.color}">${esc(cell.value)}</button></td>`).join('')}</tr>`).join('')}</tbody></table></main><footer><span id="status">Connected to C# engine</span><span>${sheet.rows} rows × ${sheet.columns} columns</span></footer>`;
+ document.querySelectorAll('.cell').forEach(b=>b.onclick=()=>{selected=[+b.dataset.r,+b.dataset.c];render();document.querySelector('#formula').focus()});
+ document.querySelector('#formula').onkeydown=async e=>{if(e.key==='Enter'){try{await setText(e.currentTarget.value);}catch(err){status(err.message)}}};
+ document.querySelector('#undo').onclick=()=>action('/undo'); document.querySelector('#redo').onclick=()=>action('/redo');
+ document.querySelector('#color').onchange=async e=>{try{const color=(0xff000000|parseInt(e.target.value.slice(1),16))>>>0;await request(`/color/${selected[0]}/${selected[1]}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({color})});await refresh()}catch(err){status(err.message)}};
+ document.querySelector('#save').onclick=save; document.querySelector('#open').onclick=()=>document.querySelector('#file').click(); document.querySelector('#file').onchange=open;
+}
+function status(message){const el=document.querySelector('#status');if(el)el.textContent=message;}
+async function action(path){try{sheet=await(await request(path,{method:'POST'})).json();render()}catch(err){status(err.message)}}
+async function save(){try{const response=await request('/save');const url=URL.createObjectURL(await response.blob());const a=document.createElement('a');a.href=url;a.download='spreadsheet.srr_xml';a.click();URL.revokeObjectURL(url)}catch(err){status(err.message)}}
+async function open(e){const file=e.target.files[0];if(!file)return;try{sheet=await(await request('/load',{method:'POST',headers:{'Content-Type':'application/xml'},body:file})).json();selected=[0,0];render()}catch(err){status(`Could not open file: ${err.message}`)}e.target.value=''}
+refresh().catch(()=>{app.innerHTML='<main class="offline"><h1>Spreadsheet engine is not running</h1><p>Start the C# API with <code>dotnet run --project engine-api/SpreadsheetApi.csproj</code>, then reload this page.</p></main>'});

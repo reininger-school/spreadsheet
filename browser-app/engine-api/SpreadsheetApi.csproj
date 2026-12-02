@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Spreadsheet_Reid_Reininger/SpreadsheetEngine/**/*.cs" Exclude="../../Spreadsheet_Reid_Reininger/SpreadsheetEngine/Properties/AssemblyInfo.cs;../../Spreadsheet_Reid_Reininger/SpreadsheetEngine/**/obj/**/*.cs;../../Spreadsheet_Reid_Reininger/SpreadsheetEngine/**/bin/**/*.cs" LinkBase="Engine" />
+  </ItemGroup>
+</Project>
