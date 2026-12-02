@@ -1,6 +1,9 @@
 import './style.css';
 
-const API = 'http://localhost:5174/api';
+const SESSION_KEY = 'spreadsheet-session-id';
+let sessionId = localStorage.getItem(SESSION_KEY);
+if(!sessionId){sessionId=crypto.randomUUID();localStorage.setItem(SESSION_KEY,sessionId)}
+const API = `http://localhost:5174/api/${sessionId}`;
 let sheet = { rows: 50, columns: 26, cells: [] };
 let selected = [0, 0];
 const app = document.querySelector('#app');
