@@ -17,7 +17,7 @@ app.UseCors();
 var api = app.MapGroup("/api/{sessionId:guid}");
 api.MapGet("/sheet", (Guid sessionId) => WithSession(store, sessionId, entry => Results.Ok(State(entry.Sheet))));
 api.MapPut("/cell/{row:int}/{column:int}", (Guid sessionId, int row, int column, CellChange change) => WithSession(store, sessionId, entry => { var cell=entry.Sheet.GetCell(row,column); if(cell is null)return Results.NotFound(); entry.Sheet.SetCellText(cell,change.Text ?? ""); return Results.Ok(State(entry.Sheet)); }, persist: true));
-api.MapPut("/color/{row:int}/{column:int}", (Guid sessionId, int row, int column, ColorChange change) => WithSession(store, sessionId, entry => { var cell=entry.Sheet.GetCell(row,column); if(cell is null)return Results.NotFound(); entry.Sheet.SetCellBGColor(cell,change.Color); return Results.Ok(State(entry.Sheet)); }, persist: true));
+api.MapPost("/color", (Guid sessionId, ColorChangeBatch change) => WithSession(store, sessionId, entry => { var cells=change.Cells.Select(c=>entry.Sheet.GetCell(c.Row,c.Column)).ToArray(); if(cells.Length==0||cells.Any(c=>c is null))return Results.BadRequest(); entry.Sheet.SetCellBGColor(cells!,change.Color); return Results.Ok(State(entry.Sheet)); }, persist: true));
 api.MapPost("/undo", (Guid sessionId) => WithSession(store, sessionId, entry => { if(entry.Sheet.Undos)entry.Sheet.Undo(); return Results.Ok(State(entry.Sheet)); }, persist: true));
 api.MapPost("/redo", (Guid sessionId) => WithSession(store, sessionId, entry => { if(entry.Sheet.Redos)entry.Sheet.Redo(); return Results.Ok(State(entry.Sheet)); }, persist: true));
 api.MapGet("/save", (Guid sessionId) => WithSession(store, sessionId, entry => { using var stream=new MemoryStream(); entry.Sheet.SaveXml(stream); return Results.File(stream.ToArray(),"application/xml","spreadsheet.srr_xml"); }));
@@ -42,6 +42,8 @@ static IResult WithSession(SessionStore store, Guid id, Func<SessionEntry, IResu
 static object State(Spreadsheet sheet) => new { rows=sheet.RowCount, columns=sheet.ColumnCount, canUndo=sheet.Undos, canRedo=sheet.Redos, cells=Enumerable.Range(0,sheet.RowCount).Select(r=>Enumerable.Range(0,sheet.ColumnCount).Select(c=>{var x=sheet.GetCell(r,c);return new {text=x.Text??"",value=x.Value??"",color="#"+(x.BGColor&0xffffff).ToString("x6")};})) };
 record CellChange(string? Text);
 record ColorChange(uint Color);
+record CellPosition(int Row, int Column);
+record ColorChangeBatch(CellPosition[] Cells, uint Color);
 
 sealed class SessionEntry(Spreadsheet sheet)
 {
