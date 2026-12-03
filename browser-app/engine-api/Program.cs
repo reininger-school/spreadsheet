@@ -102,7 +102,18 @@ sealed class SessionStore
 
     public SessionEntry Get(Guid id) => sessions.GetOrAdd(id, _ => new SessionEntry(new Spreadsheet(50, 26)));
 
-    public void Touch(Guid id, SessionEntry entry) => Persist(id, entry);
+    public void Touch(Guid id, SessionEntry entry)
+    {
+        var path=PathFor(id);
+        if(File.Exists(path))
+        {
+            File.SetLastWriteTimeUtc(path,DateTime.UtcNow);
+        }
+        else
+        {
+            Persist(id,entry);
+        }
+    }
 
     public void Persist(Guid id, SessionEntry entry)
     {
