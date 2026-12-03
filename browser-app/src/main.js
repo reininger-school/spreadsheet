@@ -80,18 +80,41 @@ async function refresh() {
   if (document.activeElement === document.body) focusActiveCell();
 }
 
-async function setText(text) {
-  const [row, column] = activeCell;
-  await request(`/cell/${row}/${column}`, {
+async function setText(text, targetCell) {
+  const [row, column] = targetCell;
+  const response = await request(`/cell/${row}/${column}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
   });
-  await refresh();
+  sheet = await response.json();
+  updateGridFromSheet();
 }
 
 function focusActiveCell() {
   document.querySelector(`.cell[data-r="${activeCell[0]}"][data-c="${activeCell[1]}"]`)?.focus();
+}
+
+function updateGridFromSheet() {
+  const formulaIsFocused = document.activeElement === document.querySelector('#formula');
+  sheet.cells.forEach((row, rowIndex) => row.forEach((cell, columnIndex) => {
+    const button = document.querySelector(`.cell[data-r="${rowIndex}"][data-c="${columnIndex}"]`);
+    if (button && !(formulaIsFocused && rowIndex === activeCell[0] && columnIndex === activeCell[1])) {
+      button.textContent = cell.value;
+      button.style.background = cell.color;
+    }
+  }));
+
+  document.querySelector('#undo').disabled = !sheet.canUndo;
+  document.querySelector('#redo').disabled = !sheet.canRedo;
+  if (!formulaIsFocused) {
+    const current = sheet.cells[activeCell[0]][activeCell[1]];
+    document.querySelector('.name').textContent = cellName(activeCell);
+    document.querySelector('#formula').value = current.text;
+    document.querySelector('.result').textContent = current.value;
+    document.querySelector('.color-swatch').style.setProperty('--swatch', current.color);
+    document.querySelector('#color').value = current.color;
+  }
 }
 
 function moveSelection(rowDelta, columnDelta) {
@@ -241,6 +264,7 @@ function startFormulaEdit(key) {
 
 function bindFormulaEvents(originalText) {
   const formula = document.querySelector('#formula');
+  const targetCell = [...activeCell];
   let committedText = originalText;
   let commitInFlight = null;
 
@@ -262,7 +286,7 @@ function bindFormulaEvents(originalText) {
     const text = formula.value;
     const previousText = committedText;
     committedText = text;
-    commitInFlight = setText(text).catch(error => {
+    commitInFlight = setText(text, targetCell).catch(error => {
       committedText = previousText;
       setStatus(error.message);
     }).finally(() => { commitInFlight = null; });
