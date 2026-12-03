@@ -4,6 +4,8 @@ I built this spreadsheet in 2019 for **CPTS 321: Object-Oriented Programming**, 
 
 A later browser port adds a minimal Blazor WebAssembly interface that compiles the original C# engine source and runs it entirely in the browser. The [2019 academic snapshot](https://github.com/reininger-school/spreadsheet/commit/2481712ef366f769a446d7dbfaae04fd202e209a) is marked by the `original-work-end` tag, and the original Visual Studio solution remains unchanged.
 
+![Browser spreadsheet showing a project budget with highlighted totals and the formula in the selected cell](docs/images/browser-spreadsheet-budget.png)
+
 ## What the project demonstrates
 
 ### Formula parsing and object-oriented design
