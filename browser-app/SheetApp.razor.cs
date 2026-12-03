@@ -23,6 +23,7 @@ public partial class SheetApp
     private CellAddress? _editingAddress;
     private string _formulaText = string.Empty;
     private bool _focusCellAfterRender;
+    private DotNetObjectReference<SheetApp>? _selfReference;
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private ILogger<SheetApp> Logger { get; set; } = default!;
@@ -65,6 +66,24 @@ public partial class SheetApp
             _focusCellAfterRender = false;
             await FocusActiveCellAsync();
         }
+
+        if (firstRender)
+        {
+            _selfReference = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("spreadsheet.enableTouchSelection", "main", _selfReference);
+        }
+    }
+
+    [JSInvokable]
+    public async Task SelectRangeFromTouch(int startRow, int startColumn, int endRow, int endColumn)
+    {
+        var origin = new CellAddress(startRow, startColumn);
+        var end = new CellAddress(endRow, endColumn);
+        var pendingSave = CommitEditAsync();
+        ActivateCell(origin, preserveSelection: true);
+        _selection = CellRange.Between(origin, end);
+        await InvokeAsync(StateHasChanged);
+        await pendingSave;
     }
 
     private Cell GetCell(CellAddress address) => _sheet.GetCell(address.Row, address.Column)!;
