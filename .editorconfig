@@ -1,0 +1,5 @@
+root = true
+
+[Spreadsheet_Reid_Reininger/SpreadsheetEngine/**/*.cs]
+# The original engine predates nullable reference types.
+nullable = disable
