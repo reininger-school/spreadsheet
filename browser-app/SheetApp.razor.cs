@@ -94,7 +94,7 @@ public partial class SheetApp
 
         if (_selection.Top == _selection.Bottom && _selection.Left == _selection.Right)
         {
-            return "selected range-selected";
+            return "selected";
         }
 
         var classes = "range-selected";

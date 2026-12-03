@@ -46,8 +46,8 @@
           {
             var address = new CellAddress(row, column);
             var cell = GetCell(address);
-            <td>
-              <button class="cell @SelectionClasses(address)"
+            <td class="@SelectionClasses(address)">
+              <button class="cell"
                       data-r="@address.Row" data-c="@address.Column"
                       style="background:@ColorHex(cell.BGColor)"
                       @onmousedown="() => BeginSelectionDrag(address)"
