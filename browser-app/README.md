@@ -17,4 +17,6 @@ Sessions expire after 30 days without activity; an hourly cleanup removes expire
 
 Resource defaults are 100 active in-memory sessions, 30 minutes of in-memory idle time, and 256 MiB of persisted session files. Inactive sessions are evicted from memory but their files remain until the 30-day expiration. Set `SPREADSHEET_MAX_ACTIVE_SESSIONS`, `SPREADSHEET_MEMORY_IDLE_MINUTES`, and `SPREADSHEET_MAX_STORAGE_MB` to adjust these limits. Requests are rejected with 429 when the active-session cap is reached and 507 when the storage quota is reached.
 
+API traffic is limited to a burst of 120 requests per client, replenishing at 60 requests per minute, and 1,000 total requests per minute across the instance. At most 64 API requests and 2 XML imports run concurrently. Rate-limited requests receive 429 responses.
+
 XML import rejects DTD declarations and external entities, and is limited to 10 MiB per upload. Other API requests are limited to 64 KiB; cell text and formulas are limited to 4,096 characters.

@@ -1,6 +1,8 @@
 using Cpts321;
 using System.Collections.Concurrent;
+using System.Threading.RateLimiting;
 using System.Xml;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
@@ -17,6 +19,40 @@ const long maxApiRequestBytes = 64 * 1024;
 const int maxCellTextLength = 4096;
 builder.Services.AddSingleton(store);
 builder.Services.AddHostedService<SessionCleanupService>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode=StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter=PartitionedRateLimiter.Create<HttpContext,string>(_=>RateLimitPartition.GetTokenBucketLimiter(
+        "all-clients",
+        _=>new TokenBucketRateLimiterOptions
+        {
+            TokenLimit=1000,
+            TokensPerPeriod=600,
+            ReplenishmentPeriod=TimeSpan.FromMinutes(1),
+            AutoReplenishment=true,
+            QueueLimit=0,
+        }));
+    options.AddPolicy("per-client", context => RateLimitPartition.GetTokenBucketLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown-client",
+        _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit=120,
+            TokensPerPeriod=60,
+            ReplenishmentPeriod=TimeSpan.FromMinutes(1),
+            AutoReplenishment=true,
+            QueueLimit=0,
+        }));
+    options.AddConcurrencyLimiter("api-concurrency", limiter =>
+    {
+        limiter.PermitLimit=64;
+        limiter.QueueLimit=0;
+    });
+    options.AddConcurrencyLimiter("xml-import-concurrency", limiter =>
+    {
+        limiter.PermitLimit=2;
+        limiter.QueueLimit=0;
+    });
+});
 var app = builder.Build();
 app.Use(async (context, next) =>
 {
@@ -27,8 +63,11 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseCors();
+app.UseRateLimiter();
 
 var api = app.MapGroup("/api/{sessionId:guid}");
+api.RequireRateLimiting("per-client");
+api.RequireRateLimiting("api-concurrency");
 api.MapGet("/sheet", (Guid sessionId) => WithSession(store, sessionId, entry => Results.Ok(State(entry.Sheet))));
 api.MapPut("/cell/{row:int}/{column:int}", (Guid sessionId, int row, int column, CellChange change) =>
 {
@@ -52,7 +91,7 @@ api.MapPost("/load", async (Guid sessionId, HttpRequest request) => {
     {
         return Results.BadRequest("Invalid or unsafe spreadsheet XML.");
     }
-});
+}).RequireRateLimiting("xml-import-concurrency");
 app.Run("http://localhost:5174");
 
 static IResult WithSession(SessionStore store, Guid id, Func<SessionEntry, IResult> action, bool persist = false)
