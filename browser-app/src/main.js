@@ -13,6 +13,7 @@ let dragged = false;
 const app = document.querySelector('#app');
 const colName = n => { let s=''; for(n++;n;n=Math.floor((n-1)/26)) s=String.fromCharCode(65+(n-1)%26)+s; return s; };
 const cellName = (r,c)=>colName(c)+(r+1);
+const normalizeFormulaReferences = text => text.startsWith('=') ? text.replace(/\b([a-z]+\d+)\b/gi, reference => reference.toUpperCase()) : text;
 function selectionClasses(r,c){
  const key=`${r},${c}`;if(!selectedCells.has(key))return '';
  if(selectedCells.size===1)return 'selected range-selected';
@@ -42,7 +43,7 @@ function render(){
  document.onmouseup=()=>{dragging=false};
  const formula=document.querySelector('#formula');
  let committedText=current.text;
- formula.oninput=()=>{const cell=document.querySelector(`.cell[data-r="${selected[0]}"][data-c="${selected[1]}"]`);if(cell)cell.textContent=formula.value;};
+ formula.oninput=()=>{const normalized=normalizeFormulaReferences(formula.value);if(normalized!==formula.value){const start=formula.selectionStart,end=formula.selectionEnd;formula.value=normalized;formula.setSelectionRange(start,end)}const cell=document.querySelector(`.cell[data-r="${selected[0]}"][data-c="${selected[1]}"]`);if(cell)cell.textContent=formula.value;};
  const commitFormula=async()=>{if(formula.value===committedText)return;try{await setText(formula.value);committedText=formula.value}catch(err){status(err.message)}};
  formula.onblur=commitFormula;
  formula.onkeydown=async e=>{if(e.key!=='Enter'&&e.key!=='Tab')return;e.preventDefault();await commitFormula();if(e.key==='Enter')moveSelection(e.shiftKey?-1:1,0);else if(e.shiftKey){if(selected[1]>0)moveSelection(0,-1);else if(selected[0]>0)moveSelection(-1,sheet.columns-1)}else if(selected[1]<sheet.columns-1)moveSelection(0,1);else if(selected[0]<sheet.rows-1)moveSelection(1,-selected[1])};
