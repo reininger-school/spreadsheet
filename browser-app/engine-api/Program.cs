@@ -8,7 +8,10 @@ var dataDirectory = Environment.GetEnvironmentVariable("SPREADSHEET_DATA_DIR")
     ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpreadsheetBrowser", "sessions");
 var idleDays = int.TryParse(Environment.GetEnvironmentVariable("SPREADSHEET_SESSION_IDLE_DAYS"), out var configuredDays) && configuredDays > 0
     ? configuredDays : 30;
-var store = new SessionStore(dataDirectory, TimeSpan.FromDays(idleDays));
+var maxSessions = ReadPositiveInt("SPREADSHEET_MAX_ACTIVE_SESSIONS", 100);
+var maxStorageMb = ReadPositiveInt("SPREADSHEET_MAX_STORAGE_MB", 256);
+var memoryIdleMinutes = ReadPositiveInt("SPREADSHEET_MEMORY_IDLE_MINUTES", 30);
+var store = new SessionStore(dataDirectory, TimeSpan.FromDays(idleDays), maxSessions, maxStorageMb * 1024L * 1024, TimeSpan.FromMinutes(memoryIdleMinutes));
 builder.Services.AddSingleton(store);
 builder.Services.AddHostedService<SessionCleanupService>();
 var app = builder.Build();
@@ -40,15 +43,23 @@ app.Run("http://localhost:5174");
 
 static IResult WithSession(SessionStore store, Guid id, Func<SessionEntry, IResult> action, bool persist = false)
 {
-    var entry=store.Get(id);
-    lock(entry.Gate)
+    try
     {
-        var result=action(entry);
-        if(persist)store.Persist(id,entry);
-        else store.Touch(id,entry);
-        return result;
+        var entry=store.Get(id);
+        lock(entry.Gate)
+        {
+            var result=action(entry);
+            if(persist)store.Persist(id,entry);
+            else store.Touch(id,entry);
+            return result;
+        }
     }
+    catch(SessionCapacityException){return Results.StatusCode(StatusCodes.Status429TooManyRequests);}
+    catch(StorageCapacityException){return Results.StatusCode(StatusCodes.Status507InsufficientStorage);}
 }
+
+static int ReadPositiveInt(string name, int defaultValue) =>
+    int.TryParse(Environment.GetEnvironmentVariable(name), out int value) && value > 0 ? value : defaultValue;
 
 static async Task<bool> CopyLimitedAsync(Stream input, Stream output, long maxBytes, CancellationToken cancellationToken)
 {
@@ -85,25 +96,61 @@ sealed class SessionEntry(Spreadsheet sheet)
 {
     public Spreadsheet Sheet { get; } = sheet;
     public object Gate { get; } = new();
+    public DateTime LastAccessUtc { get; set; } = DateTime.UtcNow;
 }
 
 sealed class SessionStore
 {
     private readonly string directory;
     private readonly TimeSpan idleLifetime;
+    private readonly int maxSessions;
+    private readonly long maxStorageBytes;
+    private readonly TimeSpan memoryIdleLifetime;
     private readonly ConcurrentDictionary<Guid, SessionEntry> sessions;
+    private readonly object sessionsGate = new();
+    private readonly object storageGate = new();
 
-    public SessionStore(string directory, TimeSpan idleLifetime)
+    public SessionStore(string directory, TimeSpan idleLifetime, int maxSessions, long maxStorageBytes, TimeSpan memoryIdleLifetime)
     {
         this.directory=directory;
         this.idleLifetime=idleLifetime;
-        this.sessions=LoadSessions(directory,idleLifetime);
+        this.maxSessions=maxSessions;
+        this.maxStorageBytes=maxStorageBytes;
+        this.memoryIdleLifetime=memoryIdleLifetime;
+        this.sessions=LoadSessions(directory,idleLifetime,maxSessions);
     }
 
-    public SessionEntry Get(Guid id) => sessions.GetOrAdd(id, _ => new SessionEntry(new Spreadsheet(50, 26)));
+    public SessionEntry Get(Guid id)
+    {
+        lock(sessionsGate)
+        {
+            if(sessions.TryGetValue(id,out var existing))return existing;
+            EvictIdleMemorySessions();
+            if(sessions.Count>=maxSessions)throw new SessionCapacityException();
+
+            var path=PathFor(id);
+            SessionEntry entry;
+            if(File.Exists(path)&&DateTime.UtcNow-File.GetLastWriteTimeUtc(path)<=idleLifetime)
+            {
+                var sheet=new Spreadsheet(50,26);
+                using var stream=File.OpenRead(path);
+                SpreadsheetXmlImport.LoadInto(sheet,stream);
+                entry=new SessionEntry(sheet){LastAccessUtc=File.GetLastWriteTimeUtc(path)};
+            }
+            else
+            {
+                if(File.Exists(path))File.Delete(path);
+                entry=new SessionEntry(new Spreadsheet(50,26));
+            }
+
+            sessions[id]=entry;
+            return entry;
+        }
+    }
 
     public void Touch(Guid id, SessionEntry entry)
     {
+        entry.LastAccessUtc=DateTime.UtcNow;
         var path=PathFor(id);
         if(File.Exists(path))
         {
@@ -117,16 +164,27 @@ sealed class SessionStore
 
     public void Persist(Guid id, SessionEntry entry)
     {
-        Directory.CreateDirectory(directory);
-        var target=PathFor(id);
-        var temporary=target+".tmp";
-        using(var stream=new FileStream(temporary,FileMode.Create,FileAccess.Write,FileShare.None)) entry.Sheet.SaveXml(stream);
-        File.Move(temporary,target,true);
+        lock(storageGate)
+        {
+            Directory.CreateDirectory(directory);
+            var target=PathFor(id);
+            using var content=new MemoryStream();
+            entry.Sheet.SaveXml(content);
+            long existing=File.Exists(target)?new FileInfo(target).Length:0;
+            long total=Directory.EnumerateFiles(directory,"*.srr_xml").Sum(file=>new FileInfo(file).Length);
+            if(total-existing+content.Length>maxStorageBytes)throw new StorageCapacityException();
+            var temporary=target+".tmp";
+            File.WriteAllBytes(temporary,content.ToArray());
+            File.Move(temporary,target,true);
+            entry.LastAccessUtc=DateTime.UtcNow;
+        }
     }
 
     public void RemoveExpired()
     {
-        var cutoff=DateTime.UtcNow-idleLifetime;
+        var now=DateTime.UtcNow;
+        var expirationCutoff=now-idleLifetime;
+        var memoryCutoff=now-memoryIdleLifetime;
         foreach(var item in sessions)
         {
             var path=PathFor(item.Key);
@@ -134,37 +192,64 @@ sealed class SessionStore
             {
                 if(!sessions.ContainsKey(item.Key))continue;
                 var lastAccess=File.Exists(path)?File.GetLastWriteTimeUtc(path):DateTime.MinValue;
-                if(lastAccess<cutoff)
+                if(lastAccess<expirationCutoff)
                 {
                     sessions.TryRemove(item.Key,out _);
                     if(File.Exists(path))File.Delete(path);
                 }
+                else if(item.Value.LastAccessUtc<memoryCutoff)
+                {
+                    sessions.TryRemove(item.Key,out _);
+                }
+            }
+        }
+
+        foreach(var file in Directory.EnumerateFiles(directory,"*.srr_xml"))
+        {
+            if(File.GetLastWriteTimeUtc(file)<expirationCutoff)File.Delete(file);
+        }
+    }
+
+    private void EvictIdleMemorySessions()
+    {
+        var cutoff=DateTime.UtcNow-memoryIdleLifetime;
+        foreach(var item in sessions)
+        {
+            if(item.Value.LastAccessUtc<cutoff&&Monitor.TryEnter(item.Value.Gate))
+            {
+                try{sessions.TryRemove(item.Key,out _);}
+                finally{Monitor.Exit(item.Value.Gate);}
             }
         }
     }
 
     private string PathFor(Guid id) => Path.Combine(directory,id.ToString("N")+".srr_xml");
 
-    private ConcurrentDictionary<Guid, SessionEntry> LoadSessions(string path, TimeSpan lifetime)
+    private ConcurrentDictionary<Guid, SessionEntry> LoadSessions(string path, TimeSpan lifetime, int maxActiveSessions)
     {
         Directory.CreateDirectory(path);
         var loaded=new ConcurrentDictionary<Guid, SessionEntry>();
-        foreach(var file in Directory.EnumerateFiles(path,"*.srr_xml"))
+        var files=Directory.EnumerateFiles(path,"*.srr_xml").OrderByDescending(File.GetLastWriteTimeUtc).ToArray();
+        foreach(var file in files)
         {
             if(DateTime.UtcNow-File.GetLastWriteTimeUtc(file)>lifetime){File.Delete(file);continue;}
+            if(loaded.Count>=maxActiveSessions)continue;
             if(!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file),"N",out var id))continue;
             try
             {
                 var sheet=new Spreadsheet(50,26);
                 using var stream=File.OpenRead(file);
                 SpreadsheetXmlImport.LoadInto(sheet,stream);
-                loaded[id]=new SessionEntry(sheet);
+                loaded[id]=new SessionEntry(sheet){LastAccessUtc=File.GetLastWriteTimeUtc(file)};
             }
             catch(XmlException){File.Delete(file);}
         }
         return loaded;
     }
 }
+
+sealed class SessionCapacityException : Exception;
+sealed class StorageCapacityException : Exception;
 
 sealed class SessionCleanupService(SessionStore store) : BackgroundService
 {

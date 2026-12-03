@@ -15,4 +15,6 @@ The browser UI calls the C# engine through the local API. The API compiles the o
 
 Sessions expire after 30 days without activity; an hourly cleanup removes expired files. Set `SPREADSHEET_SESSION_IDLE_DAYS` to a positive number to change this timeout. Undo and redo history is held in memory and resets when the API restarts. Session IDs are not authenticated accounts; anyone who obtains an ID can access that session. The app supports cell values, arithmetic formulas and cell references, per-cell background colors, undo/redo, and import/export of the legacy `.srr_xml` format. Select a cell and edit its content in the formula bar; the edit is committed when you leave the field.
 
+Resource defaults are 100 active in-memory sessions, 30 minutes of in-memory idle time, and 256 MiB of persisted session files. Inactive sessions are evicted from memory but their files remain until the 30-day expiration. Set `SPREADSHEET_MAX_ACTIVE_SESSIONS`, `SPREADSHEET_MEMORY_IDLE_MINUTES`, and `SPREADSHEET_MAX_STORAGE_MB` to adjust these limits. Requests are rejected with 429 when the active-session cap is reached and 507 when the storage quota is reached.
+
 XML import rejects DTD declarations and external entities, and is limited to 10 MiB per upload.
