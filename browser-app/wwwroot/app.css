@@ -70,6 +70,39 @@ button:disabled {
   color: white;
 }
 
+.file-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid #dce2e9;
+  border-radius: 6px;
+  background: white;
+  color: #364152;
+  cursor: pointer;
+}
+
+.file-button:hover {
+  background: #f8fafc;
+}
+
+.file-button:focus-within {
+  outline: 2px solid #087f5b;
+  outline-offset: 2px;
+}
+
+.file-button input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+  border: 0;
+}
+
 .formula {
   height: 54px;
   display: flex;

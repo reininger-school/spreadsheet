@@ -9,10 +9,8 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.0" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Remove="engine-api/**/*.cs" />
     <Compile Include="../Spreadsheet_Reid_Reininger/SpreadsheetEngine/**/*.cs"
              Exclude="../Spreadsheet_Reid_Reininger/SpreadsheetEngine/Properties/AssemblyInfo.cs;../Spreadsheet_Reid_Reininger/SpreadsheetEngine/**/obj/**/*.cs;../Spreadsheet_Reid_Reininger/SpreadsheetEngine/**/bin/**/*.cs"
              LinkBase="Engine" />
-    <Compile Include="engine-api/SpreadsheetXmlImport.cs" Link="Engine/SpreadsheetXmlImport.cs" />
   </ItemGroup>
 </Project>
