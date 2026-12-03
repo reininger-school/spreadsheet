@@ -7,16 +7,16 @@
     <div><strong>Spreadsheet</strong><small>Runs locally in your browser</small></div>
   </div>
   <nav>
-    <button @onclick="Undo" disabled="@(!_sheet.Undos)">↶ Undo</button>
-    <button @onclick="Redo" disabled="@(!_sheet.Redos)">↷ Redo</button>
-    <label class="color-label" title="Change the background color of the selected cell range">
+    <button class="toolbar-control" @onclick="Undo" disabled="@(!_sheet.Undos)">↶ Undo</button>
+    <button class="toolbar-control" @onclick="Redo" disabled="@(!_sheet.Redos)">↷ Redo</button>
+    <label class="toolbar-control color-label" title="Change the background color of the selected cell range">
       <span>Cell color</span>
       <span class="color-swatch" style="--swatch:@SelectedColor">
         <input type="color" value="@SelectedColor" aria-label="Choose cell background color" @onchange="ChangeColor">
       </span>
     </label>
-    <label class="file-button">Open<InputFile accept=".srr_xml,.xml" OnChange="OpenFile" /></label>
-    <button class="primary" @onclick="SaveFile">Save</button>
+    <label class="toolbar-control file-button">Open<InputFile accept=".srr_xml,.xml" OnChange="OpenFile" /></label>
+    <button class="toolbar-control primary" @onclick="SaveFile">Save</button>
   </nav>
 </header>
 
