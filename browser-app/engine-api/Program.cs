@@ -39,7 +39,18 @@ static IResult WithSession(SessionStore store, Guid id, Func<SessionEntry, IResu
     }
 }
 
-static object State(Spreadsheet sheet) => new { rows=sheet.RowCount, columns=sheet.ColumnCount, canUndo=sheet.Undos, canRedo=sheet.Redos, cells=Enumerable.Range(0,sheet.RowCount).Select(r=>Enumerable.Range(0,sheet.ColumnCount).Select(c=>{var x=sheet.GetCell(r,c);return new {text=x.Text??"",value=x.Value??"",color="#"+(x.BGColor&0xffffff).ToString("x6")};})) };
+static object State(Spreadsheet sheet)
+{
+    var cells=Enumerable.Range(0,sheet.RowCount)
+        .Select(row=>Enumerable.Range(0,sheet.ColumnCount)
+            .Select(column=>
+            {
+                var cell=sheet.GetCell(row,column);
+                return new { text=cell.Text??"", value=cell.Value??"", color="#"+(cell.BGColor&0xffffff).ToString("x6") };
+            }).ToArray())
+        .ToArray();
+    return new { rows=sheet.RowCount, columns=sheet.ColumnCount, canUndo=sheet.Undos, canRedo=sheet.Redos, cells };
+}
 record CellChange(string? Text);
 record ColorChange(uint Color);
 record CellPosition(int Row, int Column);
