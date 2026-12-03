@@ -23,6 +23,7 @@ public partial class SheetApp
     private CellAddress? _editingAddress;
     private string _formulaText = string.Empty;
     private bool _focusCellAfterRender;
+    private ElementReference _grid;
     private DotNetObjectReference<SheetApp>? _selfReference;
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
@@ -70,7 +71,7 @@ public partial class SheetApp
         if (firstRender)
         {
             _selfReference = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("spreadsheet.enableTouchSelection", "main", _selfReference);
+            await JS.InvokeVoidAsync("spreadsheet.enableTouchSelection", _grid, _selfReference);
         }
     }
 
@@ -79,9 +80,9 @@ public partial class SheetApp
     {
         var origin = new CellAddress(startRow, startColumn);
         var end = new CellAddress(endRow, endColumn);
+        // Update the selection while the previous edit is saved.
         var pendingSave = CommitEditAsync();
-        ActivateCell(origin, preserveSelection: true);
-        _selection = CellRange.Between(origin, end);
+        ActivateCell(origin, CellRange.Between(origin, end));
         await InvokeAsync(StateHasChanged);
         await pendingSave;
     }
@@ -144,18 +145,14 @@ public partial class SheetApp
 
     private Task SelectCellAsync(CellAddress address)
     {
-        ActivateCell(address, preserveSelection: _dragExtendedSelection);
+        ActivateCell(address, _dragExtendedSelection ? _selection : null);
         return FocusActiveCellAsync();
     }
 
-    private void ActivateCell(CellAddress address, bool preserveSelection = false)
+    private void ActivateCell(CellAddress address, CellRange? selection = null)
     {
         _activeAddress = address;
-        if (!preserveSelection)
-        {
-            _selection = CellRange.Between(address, address);
-        }
-
+        _selection = selection ?? CellRange.Between(address, address);
         _editingAddress = null;
         _formulaText = ActiveCellText;
     }

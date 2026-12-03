@@ -202,6 +202,7 @@ main.loading h1 {
 }
 
 table {
+  --selection-color: #07815d;
   min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
@@ -258,7 +259,7 @@ thead th:first-child {
 }
 
 .selected > .cell {
-  outline: 2px solid #07815d;
+  outline: 2px solid var(--selection-color);
   outline-offset: -2px;
 }
 
@@ -267,28 +268,29 @@ td[data-touch-selection-handle] {
   position: relative;
 }
 
-td[data-touch-selection-handle]::before {
+td[data-touch-selection-handle]::before,
+.range-selected::after {
   content: "";
   position: absolute;
+  pointer-events: none;
+}
+
+td[data-touch-selection-handle]::before {
   right: -6px;
   bottom: -6px;
   z-index: 2;
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #07815d;
+  background: var(--selection-color);
   box-shadow: 0 0 0 1px white;
-  pointer-events: none;
 }
 
 .range-selected::after {
-  content: "";
-  position: absolute;
   /* Cover the cell's right and bottom gridlines so adjacent segments meet. */
   inset: 0 -1px -1px 0;
   z-index: 1;
-  border: 0 solid #07815d;
-  pointer-events: none;
+  border: 0 solid var(--selection-color);
 }
 
 .range-top::after { border-top-width: 2px; }
