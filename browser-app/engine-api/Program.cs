@@ -22,8 +22,19 @@ api.MapPost("/undo", (Guid sessionId) => WithSession(store, sessionId, entry => 
 api.MapPost("/redo", (Guid sessionId) => WithSession(store, sessionId, entry => { if(entry.Sheet.Redos)entry.Sheet.Redo(); return Results.Ok(State(entry.Sheet)); }, persist: true));
 api.MapGet("/save", (Guid sessionId) => WithSession(store, sessionId, entry => { using var stream=new MemoryStream(); entry.Sheet.SaveXml(stream); return Results.File(stream.ToArray(),"application/xml","spreadsheet.srr_xml"); }));
 api.MapPost("/load", async (Guid sessionId, HttpRequest request) => {
-    using var stream=new MemoryStream(); await request.Body.CopyToAsync(stream); stream.Position=0;
-    return WithSession(store, sessionId, entry => { entry.Sheet.LoadXml(stream); return Results.Ok(State(entry.Sheet)); }, persist: true);
+    const long maxImportBytes=10*1024*1024;
+    if(request.ContentLength>maxImportBytes)return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+    using var stream=new MemoryStream();
+    if(!await CopyLimitedAsync(request.Body,stream,maxImportBytes,request.HttpContext.RequestAborted))return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+    stream.Position=0;
+    try
+    {
+        return WithSession(store, sessionId, entry => { SpreadsheetXmlImport.LoadInto(entry.Sheet,stream); return Results.Ok(State(entry.Sheet)); }, persist: true);
+    }
+    catch(Exception exception) when(exception is XmlException or FormatException or OverflowException)
+    {
+        return Results.BadRequest("Invalid or unsafe spreadsheet XML.");
+    }
 });
 app.Run("http://localhost:5174");
 
@@ -37,6 +48,20 @@ static IResult WithSession(SessionStore store, Guid id, Func<SessionEntry, IResu
         else store.Touch(id,entry);
         return result;
     }
+}
+
+static async Task<bool> CopyLimitedAsync(Stream input, Stream output, long maxBytes, CancellationToken cancellationToken)
+{
+    byte[] buffer=new byte[81920];
+    long total=0;
+    int count;
+    while((count=await input.ReadAsync(buffer,cancellationToken))>0)
+    {
+        total+=count;
+        if(total>maxBytes)return false;
+        await output.WriteAsync(buffer.AsMemory(0,count),cancellationToken);
+    }
+    return true;
 }
 
 static object State(Spreadsheet sheet)
@@ -121,7 +146,7 @@ sealed class SessionStore
             {
                 var sheet=new Spreadsheet(50,26);
                 using var stream=File.OpenRead(file);
-                sheet.LoadXml(stream);
+                SpreadsheetXmlImport.LoadInto(sheet,stream);
                 loaded[id]=new SessionEntry(sheet);
             }
             catch(XmlException){File.Delete(file);}
