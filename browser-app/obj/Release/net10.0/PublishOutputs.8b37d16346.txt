@@ -1,0 +1,14 @@
+/tmp/spreadsheet-wasm-publish/engine-api/bin/Debug/net10.0/SpreadsheetApi.deps.json
+/tmp/spreadsheet-wasm-publish/engine-api/bin/Debug/net10.0/SpreadsheetApi.runtimeconfig.json
+/tmp/spreadsheet-wasm-publish/engine-api/bin/Debug/net10.0/SpreadsheetApi.staticwebassets.endpoints.json
+/tmp/spreadsheet-wasm-publish/engine-api/obj/Debug/net10.0/rjsmcshtml.dswa.cache.json
+/tmp/spreadsheet-wasm-publish/engine-api/obj/Debug/net10.0/rjsmrazor.dswa.cache.json
+/tmp/spreadsheet-wasm-publish/engine-api/obj/Debug/net10.0/SpreadsheetApi.sourcelink.json
+/tmp/spreadsheet-wasm-publish/engine-api/obj/Debug/net10.0/staticwebassets.build.endpoints.json
+/tmp/spreadsheet-wasm-publish/engine-api/obj/Debug/net10.0/staticwebassets.build.json
+/tmp/spreadsheet-wasm-publish/engine-api/obj/project.assets.json
+/tmp/spreadsheet-wasm-publish/engine-api/obj/SpreadsheetApi.csproj.nuget.dgspec.json
+/tmp/spreadsheet-wasm-publish/package-lock.json
+/tmp/spreadsheet-wasm-publish/SpreadsheetBrowser.runtimeconfig.json
+/tmp/spreadsheet-wasm-publish/dotnet.js
+/tmp/spreadsheet-wasm-publish/web.config
