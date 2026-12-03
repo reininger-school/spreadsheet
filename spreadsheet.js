@@ -1,3 +1,5 @@
+const spreadsheetStorageKey = 'spreadsheet-xml';
+
 document.addEventListener('keydown', event => {
   if (event.target?.id === 'formula' && (event.key === 'Enter' || event.key === 'Tab')) {
     event.preventDefault();
@@ -12,10 +14,10 @@ window.spreadsheet = {
     document.querySelector('#formula')?.focus();
   },
   loadLocal() {
-    return localStorage.getItem('spreadsheet-xml');
+    return localStorage.getItem(spreadsheetStorageKey);
   },
   saveLocal(xml) {
-    localStorage.setItem('spreadsheet-xml', xml);
+    localStorage.setItem(spreadsheetStorageKey, xml);
   },
   download(filename, content) {
     const url = URL.createObjectURL(new Blob([content], { type: 'application/xml' }));
