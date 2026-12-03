@@ -12,20 +12,34 @@ var maxSessions = ReadPositiveInt("SPREADSHEET_MAX_ACTIVE_SESSIONS", 100);
 var maxStorageMb = ReadPositiveInt("SPREADSHEET_MAX_STORAGE_MB", 256);
 var memoryIdleMinutes = ReadPositiveInt("SPREADSHEET_MEMORY_IDLE_MINUTES", 30);
 var store = new SessionStore(dataDirectory, TimeSpan.FromDays(idleDays), maxSessions, maxStorageMb * 1024L * 1024, TimeSpan.FromMinutes(memoryIdleMinutes));
+const long maxImportBytes = 10 * 1024 * 1024;
+const long maxApiRequestBytes = 64 * 1024;
+const int maxCellTextLength = 4096;
 builder.Services.AddSingleton(store);
 builder.Services.AddHostedService<SessionCleanupService>();
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    var bodyLimit = context.Request.Path.Value?.EndsWith("/load", StringComparison.Ordinal) == true
+        ? maxImportBytes : maxApiRequestBytes;
+    var requestSizeFeature = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+    if (requestSizeFeature is { IsReadOnly: false }) requestSizeFeature.MaxRequestBodySize = bodyLimit;
+    await next();
+});
 app.UseCors();
 
 var api = app.MapGroup("/api/{sessionId:guid}");
 api.MapGet("/sheet", (Guid sessionId) => WithSession(store, sessionId, entry => Results.Ok(State(entry.Sheet))));
-api.MapPut("/cell/{row:int}/{column:int}", (Guid sessionId, int row, int column, CellChange change) => WithSession(store, sessionId, entry => { var cell=entry.Sheet.GetCell(row,column); if(cell is null)return Results.NotFound(); entry.Sheet.SetCellText(cell,change.Text ?? ""); return Results.Ok(State(entry.Sheet)); }, persist: true));
+api.MapPut("/cell/{row:int}/{column:int}", (Guid sessionId, int row, int column, CellChange change) =>
+{
+    if(change.Text?.Length>maxCellTextLength)return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+    return WithSession(store, sessionId, entry => { var cell=entry.Sheet.GetCell(row,column); if(cell is null)return Results.NotFound(); entry.Sheet.SetCellText(cell,change.Text ?? ""); return Results.Ok(State(entry.Sheet)); }, persist: true);
+});
 api.MapPost("/color", (Guid sessionId, ColorChangeBatch change) => WithSession(store, sessionId, entry => { var cells=change.Cells.Select(c=>entry.Sheet.GetCell(c.Row,c.Column)).ToArray(); if(cells.Length==0||cells.Any(c=>c is null))return Results.BadRequest(); entry.Sheet.SetCellBGColor(cells!,change.Color); return Results.Ok(State(entry.Sheet)); }, persist: true));
 api.MapPost("/undo", (Guid sessionId) => WithSession(store, sessionId, entry => { if(entry.Sheet.Undos)entry.Sheet.Undo(); return Results.Ok(State(entry.Sheet)); }, persist: true));
 api.MapPost("/redo", (Guid sessionId) => WithSession(store, sessionId, entry => { if(entry.Sheet.Redos)entry.Sheet.Redo(); return Results.Ok(State(entry.Sheet)); }, persist: true));
 api.MapGet("/save", (Guid sessionId) => WithSession(store, sessionId, entry => { using var stream=new MemoryStream(); entry.Sheet.SaveXml(stream); return Results.File(stream.ToArray(),"application/xml","spreadsheet.srr_xml"); }));
 api.MapPost("/load", async (Guid sessionId, HttpRequest request) => {
-    const long maxImportBytes=10*1024*1024;
     if(request.ContentLength>maxImportBytes)return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
     using var stream=new MemoryStream();
     if(!await CopyLimitedAsync(request.Body,stream,maxImportBytes,request.HttpContext.RequestAborted))return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
