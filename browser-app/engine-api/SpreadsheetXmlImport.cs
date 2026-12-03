@@ -31,6 +31,7 @@ internal static class SpreadsheetXmlImport
         }
 
         using var sanitized = new MemoryStream();
+        var cellColors = new List<(int Row, int Column, uint Color)>();
         var writerSettings = new XmlWriterSettings { Encoding = Encoding.UTF8, CloseOutput = false };
         using (var writer = XmlWriter.Create(sanitized, writerSettings))
         {
@@ -68,6 +69,8 @@ internal static class SpreadsheetXmlImport
                     }
                 }
 
+                cellColors.Add((row, column, color));
+
                 writer.WriteStartElement("Cell");
                 writer.WriteAttributeString("RowIndex", row.ToString(CultureInfo.InvariantCulture));
                 writer.WriteAttributeString("ColumnIndex", column.ToString(CultureInfo.InvariantCulture));
@@ -82,6 +85,10 @@ internal static class SpreadsheetXmlImport
 
         sanitized.Position = 0;
         sheet.LoadXml(sanitized);
+        foreach (var cellColor in cellColors)
+        {
+            sheet.GetCell(cellColor.Row, cellColor.Column).BGColor = cellColor.Color;
+        }
     }
 
     private static int ParseCoordinate(XElement cell, string name, int limit)
