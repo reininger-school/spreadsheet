@@ -18,12 +18,15 @@ window.spreadsheet = {
 
     function clearGesture() {
       clearTimeout(holdTimer);
+      gesture?.lastCell?.parentElement?.removeAttribute('data-touch-selection-handle');
       gesture = undefined;
     }
 
     function selectThrough(cell) {
       if (cell === gesture.lastCell) return;
+      gesture.lastCell?.parentElement?.removeAttribute('data-touch-selection-handle');
       gesture.lastCell = cell;
+      cell.parentElement.setAttribute('data-touch-selection-handle', '');
       callback.invokeMethodAsync('SelectRangeFromTouch',
         Number(gesture.origin.dataset.r), Number(gesture.origin.dataset.c),
         Number(cell.dataset.r), Number(cell.dataset.c));
