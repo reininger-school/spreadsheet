@@ -1,5 +1,7 @@
 # Spreadsheet | C# Object-Oriented Programming
 
+[**Check out the live demo →**](https://spreadsheet.reidreininger.com)
+
 I built this spreadsheet in 2019 for **CPTS 321: Object-Oriented Programming**, using **C#, Windows Forms, and .NET Framework 4.5**. I wrote the original coursework without AI assistance. The 50 × 26 grid supports text, numbers, arithmetic formulas with cell references, cell colors, undo and redo, and saving and loading `.srr_xml` files.
 
 A later browser port adds a minimal Blazor WebAssembly interface that compiles the original C# engine source and runs it entirely in the browser. The [2019 academic snapshot](https://github.com/reininger-school/spreadsheet/commit/2481712ef366f769a446d7dbfaae04fd202e209a) is marked by the `original-work-end` tag, and the original Visual Studio solution remains unchanged.
