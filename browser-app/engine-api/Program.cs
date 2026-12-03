@@ -221,15 +221,21 @@ sealed class SessionStore
         {
             Directory.CreateDirectory(directory);
             var target=PathFor(id);
-            using var content=new MemoryStream();
-            entry.Sheet.SaveXml(content);
-            long existing=File.Exists(target)?new FileInfo(target).Length:0;
-            long total=Directory.EnumerateFiles(directory,"*.srr_xml").Sum(file=>new FileInfo(file).Length);
-            if(total-existing+content.Length>maxStorageBytes)throw new StorageCapacityException();
             var temporary=target+".tmp";
-            File.WriteAllBytes(temporary,content.ToArray());
-            File.Move(temporary,target,true);
-            entry.LastAccessUtc=DateTime.UtcNow;
+            try
+            {
+                using(var stream=new FileStream(temporary,FileMode.Create,FileAccess.Write,FileShare.None))entry.Sheet.SaveXml(stream);
+                long existing=File.Exists(target)?new FileInfo(target).Length:0;
+                long total=Directory.EnumerateFiles(directory,"*.srr_xml").Sum(file=>new FileInfo(file).Length);
+                long newLength=new FileInfo(temporary).Length;
+                if(total-existing+newLength>maxStorageBytes)throw new StorageCapacityException();
+                File.Move(temporary,target,true);
+                entry.LastAccessUtc=DateTime.UtcNow;
+            }
+            finally
+            {
+                if(File.Exists(temporary))File.Delete(temporary);
+            }
         }
     }
 
